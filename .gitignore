@@ -1,0 +1,12 @@
+build/
+
+output/
+output.zip
+
+__pycache__/
+
+~*.lck
+
+# benchgate
+models/captured/
+
