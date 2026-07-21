@@ -19,6 +19,26 @@ TARS Node Bus 是 TARS 主控（master，STM32F429）与挂在同一条 I²C 总
 
 ---
 
+## 0. 物理层 / 电气（I²C）
+
+TARS Node Bus 的 I²C 电气约定（与协议帧无关；master / slave / 线缆均须遵守）：
+
+| 项 | 约定 |
+|----|------|
+| 总线 VIO | **5 V**（与从机数字轨一致；非 3.3 V） |
+| 驱动 | SDA / SCL 一律 **开漏**（禁止推挽） |
+| 上拉 | **只许外部电阻**上拉到总线 VIO；整条总线 **只保留一组** |
+| MCU 内部上拉 | **禁止**（master 如 STM32F429 配置 `GPIO_MODE_AF_OD` + `GPIO_NOPULL`） |
+| 典型阻值 | **10 kΩ**（与 100 kHz 标准模式匹配；多节点电容升高时可酌减，仍须外阻） |
+| 上拉安置 | 优先焊在 **一块** 从机板（io-mux：`R5`/`R6`→`+5V`）；其余节点 DNP。若从机均不焊，则在 master 侧转接板/线缆放外阻上拉到 **5 V**，**不得**改用 MCU 内部上拉 |
+
+原因：master GPIO 内部上拉拉到 3.3 V VDD；与 5 V 外拉并存会分压，高电平不合格。本总线以 5 V 供电与 5 V 逻辑电平为设计前提。
+
+> **范围**：本节约定仅约束 **Node Bus 外挂 I²C**（如 I2C2 PB10/PB11）。DISC1 板载外设总线（如 I2C3 触摸）不在此列。  
+> **ALERT** 线规则见 §7：可在 master 端上拉（含内部上拉），**不要**套用到 SDA/SCL。
+
+---
+
 ## 1. 术语与常量
 
 | 名称 | 值 | 说明 |
@@ -27,7 +47,7 @@ TARS Node Bus 是 TARS 主控（master，STM32F429）与挂在同一条 I²C 总
 | `TNB_VENDOR_TARS` | `0x5441` | 厂商 ID（ASCII "TA"） |
 | `TNB_PRODUCT_IO_MUX` | `0x0001` | 产品 ID：io-mux v0_1（CD74HC4067，16ch） |
 | `TNB_PRODUCT_IO_MUX_HV` | `0x0002` | 产品 ID：io-mux v0_1a（ADG1408，8ch 双极性） |
-| I²C 速率 | 100 kHz（标准模式） | 与 io-mux 板载 10 kΩ 上拉匹配，兼容级联 |
+| I²C 速率 | 100 kHz（标准模式） | 与 §0 外部 10 kΩ 上拉匹配，兼容级联 |
 | 地址位宽 | 7-bit | |
 
 ### 1.1 地址规划（7-bit）
@@ -136,12 +156,18 @@ CRC-8，多项式 `0x07`，初值 `0x00`（即 SMBus PEC），覆盖**从第一�
 | 0x5E | `ALERT_CTRL` | u8 | 位0：允许拉低 ALERT 线 |
 | 0x5F | `ALERT_CLEAR` | u8 | 写 1：清 `FAULT_FLAGS`、释放 ALERT 线 |
 
-### 3.4 能力描述读取（0x60–0x7F）
+### 3.4 能力描述读取（0x60–0x61）
 
 | 偏移 | 名称 | 类型 | 说明 |
 |------|------|------|------|
 | 0x60 | `CAP_INDEX` | u8 (W) | 选择要读取的能力描述符序号（0..CAP_COUNT-1） |
 | 0x61 | `CAP_DESC` | block (R) | 读出 `tnb_cap_desc_t` + 名称字节，见 §4 |
+
+### 3.4.1 通道损耗标定（0x70–0x7F，RO）
+
+| 偏移 | 名称 | 类型 | 说明 |
+|------|------|------|------|
+| 0x70 | `MUX_LOSS` | i16[8] LE | 各通道 \(R_\mathrm{on}\)，单位 mΩ；连续读 16 字节。写忽略/unsupported。ATtiny：镜像 EEPROM `[13..28]`；全 `0xFF` = 未标定。见 `docs/mux-channel-cal.md`。 |
 
 ### 3.5 命令邮箱（0x80–0x81，可扩展）
 
@@ -267,6 +293,9 @@ typedef struct __attribute__((packed)) {
 |------|------|------|
 | 0 | 1 | `board_id`（0..31）；`0xFF` 视为 0 |
 | 1 | 12 | 资产 UID（烧录脚本写入；非芯片出厂值） |
+| 13 | 16 | `ron_mohm[8]`：LE `i16`，单位 mΩ；I²C `TNB_REG_MUX_LOSS`（`0x70`）只读镜像；全 `0xFF` = 未标定 |
+
+详见 `docs/mux-channel-cal.md`。
 
 ---
 

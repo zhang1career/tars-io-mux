@@ -77,6 +77,10 @@ extern "C" {
 #define TNB_REG_CAP_INDEX        0x60U /* u8 (W) */
 #define TNB_REG_CAP_DESC         0x61U /* block (R) */
 
+/* 通道损耗标定（RO；ATtiny 等存 EEPROM，I²C 只读） */
+#define TNB_REG_MUX_LOSS         0x70U /* i16[8] LE，单位 mΩ；未标定字节为 0xFF */
+#define TNB_REG_MUX_LOSS_LEN     16U
+
 /* 命令邮箱 */
 #define TNB_REG_CMD              0x80U /* W: op,len,payload,[PEC] */
 #define TNB_REG_RESP             0x81U /* R: status,len,payload,[PEC] */
@@ -159,6 +163,8 @@ typedef struct __attribute__((packed)) {
 #define TNB_EE_BOARD_ID          0U  /* u8, 0..31；0xFF → 视为 0 */
 #define TNB_EE_UID               1U  /* u8[12]，烧录写入的资产 UID */
 #define TNB_EE_UID_LEN           12U
+#define TNB_EE_MUX_LOSS          13U /* i16[8] LE ron_mohm；与 TNB_REG_MUX_LOSS 一一对应 */
+#define TNB_EE_MUX_LOSS_LEN      TNB_REG_MUX_LOSS_LEN
 
 #ifdef __cplusplus
 }
