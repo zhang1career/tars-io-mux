@@ -20,9 +20,12 @@ extern "C" {
 #define TNB_PRODUCT_IO_MUX       0x0001U /* v0_1: CD74HC4067 16ch (0..VCC) */
 #define TNB_PRODUCT_IO_MUX_HV    0x0002U /* ADG1408 8ch bipolar（F030 或 ATtiny） */
 
-/* ---- 节点配置档（PROFILE） ---- */
-#define TNB_PROFILE_FULL         0x00U /* 支持 ARP、完整能力/健康 */
-#define TNB_PROFILE_LITE         0x01U /* 静态地址、精简寄存器；不参与 ARP */
+/* ---- 节点配置档（PROFILE）----
+ * 同时选定传输约束（见 TNB_MAX_* / TNB_XFER_FLAGS_*）。
+ * LITE = 低性能从机规范档（ATtiny13A / soft-I²C）；约束以常量为准，无 0x2D–0x2F。
+ */
+#define TNB_PROFILE_FULL         0x00U /* 硬件 I²C；可 ARP；须镜像 0x2D–0x2F */
+#define TNB_PROFILE_LITE         0x01U /* 静态地址；精简寄存器；不参与 ARP */
 
 /* ---- 地址规划（7-bit） ---- */
 #define TNB_ADDR_GENERAL_CALL    0x00U
@@ -60,6 +63,28 @@ extern "C" {
 #define TNB_REG_LAST_ERR         0x2BU /* u8  */
 #define TNB_REG_I2C_OK           0x2CU /* u8  上次事务成功计数/标志（可选） */
 
+/* 传输约束寄存器：仅 PROFILE_FULL 镜像 §2 / 下列常量；LITE 保留（读 0）。
+ * 权威来源始终是 PROFILE → TNB_MAX_*_LITE/FULL + TNB_XFER_FLAGS_*，不是这些寄存器。
+ */
+#define TNB_REG_MAX_WRITE_PAYLOAD 0x2DU /* u8 FULL：单次写 payload 上限（不含 reg） */
+#define TNB_REG_MAX_READ_BURST    0x2EU /* u8 FULL：单次读突发上限 */
+#define TNB_REG_XFER_FLAGS        0x2FU /* u8 FULL：TNB_XFER_* */
+
+#define TNB_XFER_NO_SR            (1U << 0) /* 禁止 Repeated Start；指针写后须 STOP */
+#define TNB_XFER_STOP_FLUSH_WRITE (1U << 1) /* STOP 后 master 须短延迟再发下一帧 */
+#define TNB_XFER_STATIC_ADDR_ONLY (1U << 2) /* 静态地址；无 ARP/GC */
+#define TNB_XFER_BYTE_READ_PREF   (1U << 3) /* 身份等窗口宜逐字节读 */
+
+/* PROFILE → 传输约束（规范常量；master / 从机文档共用） */
+#define TNB_MAX_WRITE_PAYLOAD_LITE  1U
+#define TNB_MAX_READ_BURST_LITE     16U
+#define TNB_XFER_FLAGS_LITE                                                    \
+  (TNB_XFER_NO_SR | TNB_XFER_STOP_FLUSH_WRITE | TNB_XFER_STATIC_ADDR_ONLY |    \
+   TNB_XFER_BYTE_READ_PREF)
+#define TNB_MAX_WRITE_PAYLOAD_FULL  16U
+#define TNB_MAX_READ_BURST_FULL     32U
+#define TNB_XFER_FLAGS_FULL         (TNB_XFER_STOP_FLUSH_WRITE)
+
 /* 控制（RW） */
 #define TNB_REG_MUX_CH           0x40U /* u8  通道号 */
 #define TNB_REG_MUX_EN           0x41U /* u8  0/1；硬件常使能节点读=1、写忽略 */
@@ -76,6 +101,10 @@ extern "C" {
 /* 能力描述（0x60 写索引，0x61 读描述符块） */
 #define TNB_REG_CAP_INDEX        0x60U /* u8 (W) */
 #define TNB_REG_CAP_DESC         0x61U /* block (R) */
+
+/* 通道损耗标定（RO；ATtiny 等存 EEPROM，I²C 只读） */
+#define TNB_REG_MUX_LOSS         0x70U /* i16[8] LE，单位 mΩ；未标定字节为 0xFF */
+#define TNB_REG_MUX_LOSS_LEN     16U
 
 /* 命令邮箱 */
 #define TNB_REG_CMD              0x80U /* W: op,len,payload,[PEC] */
@@ -159,6 +188,8 @@ typedef struct __attribute__((packed)) {
 #define TNB_EE_BOARD_ID          0U  /* u8, 0..31；0xFF → 视为 0 */
 #define TNB_EE_UID               1U  /* u8[12]，烧录写入的资产 UID */
 #define TNB_EE_UID_LEN           12U
+#define TNB_EE_MUX_LOSS          13U /* i16[8] LE ron_mohm；与 TNB_REG_MUX_LOSS 一一对应 */
+#define TNB_EE_MUX_LOSS_LEN      TNB_REG_MUX_LOSS_LEN
 
 #ifdef __cplusplus
 }

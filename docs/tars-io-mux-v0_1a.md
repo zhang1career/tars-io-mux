@@ -42,6 +42,29 @@ cd pcb && python3 tools/make_v0_1a.py
 
 **PCB**：v0_1a 尚未布线；封装与供电相对 v0_1 有变（TSSOP-16 + ±12 V），需新 layout。
 
+## 数字域供电（全 5V）
+
+I²C 口兼作数字供电；**无 3.3V LDO**。ATtiny13A 与逻辑直跑 5V。
+
+| 网名 | 含义 |
+|------|------|
+| `VIN_5V` | J1/J2 针脚 2，总线 5V 入口（菊花链直通） |
+| `+5V` | 板内数字轨：经 F1(PTC 0.5A) → D2(SS14) 后供给 MCU / 上拉 / LED / ESD |
+
+J1/J2 针序：**1=GND，2=VIN_5V，3=SDA，4=SCL**。
+
+保护与去耦（见原理图左上「DIGITAL 5V POWER + I2C PROTECTION」）：
+
+- `F1` PTC、`D2` 串联肖特基（反接/倒灌）、`D3` SMBJ5.0A TVS
+- `C1` 10µF + `C2` 100nF on `+5V`；`C8` 1µF 靠近 MCU
+- `D4` PRTR5V0U2X：SDA/SCL 轨到轨 ESD（接 `+5V`/GND）
+- `R5`/`R6` 10k 上拉到 `+5V`：整条总线只焊一组（多节点时只焊一块板；其余 DNP）。若改由 master 侧提供，须用**外部电阻上拉到 5V**，禁止 MCU 内部上拉（见 `tars-node-bus.md` §0）
+
+ADG1408 模拟轨仍为 J9 的 ±12V（`C20`/`C21` 100nF + `C22`/`C23` 1µF）；A0/A1/A2/EN 经 `R10`–`R13` 33Ω。
+
+再生/补丁脚本：`pcb/tools/apply_5v_digital_power.py`（已应用到 `tars-io-mux.a.kicad_sch`）。
+新增器件一律用**网络标签**互联，不画线。
+
 ## 与 tars-active-rescap
 
 适合外挂作 Howland **Rset 量程开关**或其它 ±Vs 模拟路由：

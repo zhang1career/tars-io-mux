@@ -7,6 +7,12 @@ __pycache__/
 
 ~*.lck
 
+# OS
+.DS_Store
+
+# IDE
+.idea/
+
 # benchgate
 models/captured/
 
