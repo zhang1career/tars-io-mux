@@ -74,19 +74,40 @@ TARS Node Bus 的 I²C 电气约定（与协议帧无关；master / slave / 线�
 
 ## 2. 传输层：寄存器访问
 
-节点暴露一个 **8 位寄存器指针空间**。两种基本事务（均可选带 PEC 校验字节）：
+节点暴露一个 **8 位寄存器指针空间**。帧格式统一；**传输约束唯一由 `PROFILE` 决定**（见下表与 `tnb_protocol.h` 中 `TNB_MAX_*` / `TNB_XFER_FLAGS_*`），不写入每帧，也不依赖从机再报一遍。
+
+| PROFILE | 定位 | max write payload | max read burst | 标志（`TNB_XFER_*`） |
+|---------|------|-------------------|----------------|----------------------|
+| `LITE`（`0x01`） | **低性能从机规范档**（ATtiny13A / soft-I²C 等） | **1**（`[reg‖1 data]`） | **16** | `NO_SR` \| `STOP_FLUSH_WRITE` \| `STATIC_ADDR_ONLY` \| `BYTE_READ_PREF` |
+| `FULL`（`0x00`） | 硬件 I²C 完整节点（如 F030） | **16** | **32** | `STOP_FLUSH_WRITE` |
+
+**Master 规则（规范，非建议）：**
+
+1. 读到 `PROFILE` 后，必须套用上表对应常量；不得再向 LITE 询问 0x2D–0x2F。
+2. 身份未知时：按 **LITE** 约束访问（保守，兼容低性能从机）。
+3. `PROFILE_LITE`：**永不**实现、也**永不**要求 0x2D–0x2F（读为 0 / 保留）；传输能力以本表为准，一锤定音。
+4. `PROFILE_FULL`：必须在 0x2D–0x2F 镜像上表 FULL 常量（供调试/自省）；master 仍以 PROFILE 表为准，寄存器值不得放宽表内上限。
 
 ### 2.1 写寄存器
 ```
 S | ADDR+W | reg_ptr | data0 | data1 | ... | [PEC] | P
 ```
-写入后寄存器指针自增（可连续写多字节多寄存器）。
+写入后寄存器指针自增。payload 长度不得超过该节点 PROFILE 的 max write payload（LITE 即为 1）。
 
 ### 2.2 读寄存器
+
+**FULL**（允许 Sr）示意：
 ```
 S | ADDR+W | reg_ptr | Sr | ADDR+R | data0 | data1 | ... | [PEC] | (N)P
 ```
-先写寄存器指针，再重复起始读；读出时寄存器指针自增（支持突发读一个结构体）。
+
+**LITE**（强制，因 `NO_SR`）：
+```
+S | ADDR+W | reg_ptr | P
+  … master 短延迟（STOP_FLUSH）…
+S | ADDR+R | data0 | … | (N)P
+```
+单次读长度不得超过 max read burst；更长由 master 按寄存器指针分段。身份窗口宜逐字节读（`BYTE_READ_PREF`）。
 
 ### 2.3 PEC（Packet Error Check，可选）
 
@@ -114,8 +135,8 @@ CRC-8，多项式 `0x07`，初值 `0x00`（即 SMBus PEC），覆盖**从第一�
 | 0x08 | `BOARD_ID` | u8 | 板载 ID（烧录/焊接定义，0..31） |
 | 0x09 | `ADDR` | u8 | 当前主地址（7-bit） |
 | 0x0A | `CAP_COUNT` | u8 | 能力描述符数量 |
-| 0x0B | `PROFILE` | u8 | `0x00=FULL`（可 ARP），`0x01=LITE`（静态地址，不参与 ARP） |
-| 0x0C | `UID` | u8[12] | 96 位 UID：STM32 为芯片 UID；ATtiny 等为 EEPROM `[1..12]` 烧录资产 ID |
+| 0x0B | `PROFILE` | u8 | `0x00=FULL`，`0x01=LITE`。**同时选定 §2 传输约束**（见上表） |
+| 0x0C | `UID` | u8[12] | 96 位 UID：FULL 为芯片 UID；LITE 可不暴露（读 0）；资产 ID 可仅存 EEPROM |
 
 ### 3.2 状态 / 健康区（0x20–0x3F，RO）
 
@@ -139,6 +160,10 @@ CRC-8，多项式 `0x07`，初值 `0x00`（即 SMBus PEC），覆盖**从第一�
 | 0x28 | `VDDA_MV` | u16 | 模拟供电电压，mV |
 | 0x2A | `HEARTBEAT` | u8 | 每个主循环递增，master 可判活 |
 | 0x2B | `LAST_ERR` | u8 | 最近一次错误码（见 §6） |
+| 0x2C | `I2C_OK` | u8 | 可选：上次事务成功计数/标志 |
+| 0x2D | `MAX_WRITE_PAYLOAD` | u8 | **FULL only**：镜像 §2 FULL 常量；**LITE 保留（读 0，master 忽略）** |
+| 0x2E | `MAX_READ_BURST` | u8 | **FULL only**：同上 |
+| 0x2F | `XFER_FLAGS` | u8 | **FULL only**：同上 |
 
 ### 3.3 控制区（0x40–0x5F，RW）
 
@@ -167,7 +192,7 @@ CRC-8，多项式 `0x07`，初值 `0x00`（即 SMBus PEC），覆盖**从第一�
 
 | 偏移 | 名称 | 类型 | 说明 |
 |------|------|------|------|
-| 0x70 | `MUX_LOSS` | i16[8] LE | 各通道 \(R_\mathrm{on}\)，单位 mΩ；连续读 16 字节。写忽略/unsupported。ATtiny：镜像 EEPROM `[13..28]`；全 `0xFF` = 未标定。见 `docs/mux-channel-cal.md`。 |
+| 0x70 | `MUX_LOSS` | i16[8] LE | 各通道 \(R_\mathrm{on}\)，单位 mΩ；连续读 16 字节。写忽略/unsupported。ATtiny EEPROM `[13..28]` 可存标定；**当前 LITE 镜像 I²C 不暴露**（读 0，Flash 预算）。见 `docs/mux-channel-cal.md`。 |
 
 ### 3.5 命令邮箱（0x80–0x81，可扩展）
 
@@ -293,7 +318,7 @@ typedef struct __attribute__((packed)) {
 |------|------|------|
 | 0 | 1 | `board_id`（0..31）；`0xFF` 视为 0 |
 | 1 | 12 | 资产 UID（烧录脚本写入；非芯片出厂值） |
-| 13 | 16 | `ron_mohm[8]`：LE `i16`，单位 mΩ；I²C `TNB_REG_MUX_LOSS`（`0x70`）只读镜像；全 `0xFF` = 未标定 |
+| 13 | 16 | `ron_mohm[8]`：LE `i16`，单位 mΩ；全 `0xFF` = 未标定。协议上对应 `MUX_LOSS`；LITE 固件暂不通过 I²C 镜像 |
 
 详见 `docs/mux-channel-cal.md`。
 

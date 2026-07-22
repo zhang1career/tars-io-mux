@@ -5,15 +5,11 @@
 #include <avr/io.h>
 
 /*
- * 主循环以 SoftI2c_Poll 为主。空闲时用忙等计数近似 1s 心跳
- * （内部 RC 精度有限，uptime 仅作健康示意）。
+ * SoftI2c_Poll 为主。空闲计数近似 1s 心跳（内部 RC + -Os，仅示意）。
  *
- * F_CPU 编译符号为 9600000，但默认 lfuse=0x7A 实际 ≈1.2 MHz（CKDIV8）。
- * soft-I2C 以指令周期跑，与 F_CPU 宏无关；主机侧需降速（约 20 kHz）。
+ * Makefile F_CPU=1200000 匹配默认 lfuse=0x7A（9.6 MHz÷8）。
+ * soft-I2C 按指令周期跑；主机 Node Bus 宜约 10 kHz。
  */
-#ifndef F_CPU
-#define F_CPU 9600000UL
-#endif
 
 int main(void)
 {
@@ -30,8 +26,7 @@ int main(void)
   {
     SoftI2c_Poll();
 
-    /* 粗略空闲节拍：约数百万次空转 ~1s（随优化变化，可接受） */
-    if (++idle >= 600000UL)
+    if (++idle >= BOARD_IDLE_LOOPS_1S)
     {
       idle = 0U;
       TnbLite_Tick1s();

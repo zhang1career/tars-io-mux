@@ -146,6 +146,10 @@ static void refresh_view(void)
   put16(&s_view[TNB_REG_VDDA_MV],     s_node.vdda_mv);
   s_view[TNB_REG_HEARTBEAT] = s_node.heartbeat;
   s_view[TNB_REG_LAST_ERR]  = s_node.last_err;
+  /* FULL mirror of PROFILE transport constants (introspection only). */
+  s_view[TNB_REG_MAX_WRITE_PAYLOAD] = TNB_MAX_WRITE_PAYLOAD_FULL;
+  s_view[TNB_REG_MAX_READ_BURST]    = TNB_MAX_READ_BURST_FULL;
+  s_view[TNB_REG_XFER_FLAGS]        = TNB_XFER_FLAGS_FULL;
 
   s_view[TNB_REG_MUX_CH] = IomuxBoard_MuxChannel();
   s_view[TNB_REG_MUX_EN] = IomuxBoard_MuxEnabled();

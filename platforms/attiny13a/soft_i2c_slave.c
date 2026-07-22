@@ -8,17 +8,16 @@
 
 #define SCL_MASK ((uint8_t)(1U << SOFT_I2C_SCL_BIT))
 #define SDA_MASK ((uint8_t)(1U << SOFT_I2C_SDA_BIT))
-/* Bit-edge wait: longer than a HAL byte; abort if master dies. */
+/* Bit-edge wait @ ~1.2 MHz: longer than a HAL byte; abort if master dies. */
 #define SCL_TO   25000U
 /*
- * STOP while SCL stays high with SDA high. Must be:
- *   > one data-bit SCL-high (~50 us @ 10 kHz)  — no false STOP mid-byte
- *   < master gap before next START (HAL_Delay 5 ms on ReadReg)
- * Old TO=25000 (~200 ms) ate the following Master_Receive as a fake
- * write data byte inside the same Poll — reads always failed.
+ * STOP: SCL high + SDA high. Must be:
+ *   > one data-bit SCL-high (~50 us @ 10 kHz)
+ *   < master gap before next START (TARS ReadReg HAL_Delay 5 ms)
+ * Larger values ate the following receive as a fake write byte.
  */
 #define STOP_TO  400U
-#define WBUF_MAX 2U
+#define WBUF_MAX 2U /* reg + one payload (mux/cap_index) */
 
 static uint8_t s_addr;
 static soft_i2c_write_byte_fn s_on_write;
@@ -71,24 +70,11 @@ static uint8_t next_byte_or_stop(uint8_t *msb)
   return 1U;
 }
 
-static uint8_t recv_byte(void)
-{
-  uint8_t v = 0U;
-  uint8_t i;
-  for (i = 0U; i < 8U; i++)
-  {
-    wlo(); if (s_ab) { return 0U; }
-    sda_release();
-    whi(); if (s_ab) { return 0U; }
-    v = (uint8_t)((v << 1) | (sda_hi() ? 1U : 0U));
-  }
-  return v;
-}
-
-static uint8_t recv_from_msb(uint8_t v)
+/* nbits more samples into v (already holds any prior MSB). */
+static uint8_t recv_bits(uint8_t v, uint8_t nbits)
 {
   uint8_t i;
-  for (i = 0U; i < 7U; i++)
+  for (i = 0U; i < nbits; i++)
   {
     wlo(); if (s_ab) { return 0U; }
     sda_release();
@@ -122,10 +108,7 @@ static void send_ack(void)
 static void flush_writes(void)
 {
   uint8_t i;
-  if (s_on_write != 0)
-  {
-    for (i = 0U; i < s_wlen; i++) { s_on_write(s_wbuf[i]); }
-  }
+  for (i = 0U; i < s_wlen; i++) { s_on_write(s_wbuf[i]); }
   s_wlen = 0U;
 }
 
@@ -161,7 +144,7 @@ void SoftI2c_Poll(void)
   s_wlen = 0U;
   s_ab = 0U;
 
-  byte = recv_byte();
+  byte = recv_bits(0U, 8U);
   if (s_ab) { goto done; }
   if ((byte >> 1) != s_addr) { goto done; } /* SDA released = NACK */
 
@@ -174,7 +157,7 @@ void SoftI2c_Poll(void)
       w = next_byte_or_stop(&msb);
       if (w == 0U) { goto done; }
       if (w == 2U) { break; }
-      byte = recv_from_msb(msb);
+      byte = recv_bits(msb, 7U);
       if (s_ab) { goto done; }
       send_ack();
       if (s_ab) { goto done; }
@@ -190,7 +173,7 @@ void SoftI2c_Poll(void)
     if (s_ab) { goto done; }
     for (;;)
     {
-      byte = (s_on_read != 0) ? s_on_read() : 0xFFU;
+      byte = s_on_read();
       send_byte(byte);
       if (s_ab) { goto done; }
       wlo(); if (s_ab) { goto done; }
@@ -199,7 +182,7 @@ void SoftI2c_Poll(void)
       if (sda_hi()) { break; } /* master NACK */
     }
   }
-  if (s_on_stop != 0) { s_on_stop(); }
+  s_on_stop();
 done:
   s_wlen = 0U;
   sda_release();

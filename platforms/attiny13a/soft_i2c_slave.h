@@ -8,14 +8,15 @@ extern "C" {
 #endif
 
 /*
- * ATtiny13A 软件 I2C 从机（无 TWI/USI）。
+ * ATtiny13A 软件 I2C 从机（无 TWI/USI），PORTB open-drain SDA。
  *
- * 板级在包含本头文件前可覆盖：
- *   SOFT_I2C_SCL_BIT / SOFT_I2C_SDA_BIT（默认 PB1 / PB0）
+ * 引脚：用编译命令覆盖（推荐），勿依赖「包含本头前 #define」——
+ * soft_i2c_slave.c 会自己 include 本头，那种写法无效。
+ *   -DSOFT_I2C_SDA_BIT=n -DSOFT_I2C_SCL_BIT=m
+ * 或固件工程 `-include board_pins.h`（见 firmware/attiny13a）。
+ * 默认 SDA=PB0、SCL=PB1。
  *
- * 回调由 tnb_slave_lite（或板级）注册：
- *   - 写：首字节起交给 OnWriteByte
- *   - 读：每次时钟前向 OnReadByte 取下一字节
+ * 回调：写字节 / 读字节 / STOP（lite 在 STOP 后才 flush 写缓冲）。
  */
 
 #ifndef SOFT_I2C_SCL_BIT

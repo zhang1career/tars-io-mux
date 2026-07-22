@@ -10,10 +10,11 @@ extern "C" {
 /*
  * TNB lite 从机引擎（面向 ATtiny13A 级资源）。
  *
- * 实现：身份 + PROFILE_LITE + 健康最小集 + MUX_CH/MUX_EN + 单条 CAP(MUX)。
- * MUX_LOSS/UID 读返回 0（Flash 预算）；不实现 ARP；不支持 I²C 写标定。
+ * 实现：身份 + PROFILE_LITE + HEARTBEAT/LAST_ERR/I2C_OK + MUX_CH/MUX_EN +
+ * 单条 CAP(MUX)。传输约束由 PROFILE_LITE 规范常量决定（主站执法）；
+ * 0x2D–0x2F 为保留（读 0）。MUX_LOSS/UID/UPTIME 读 0；无 ARP。
  *
- * 板级必须提供下列符号（在 board.c）：
+ * 板级必须提供下列符号（board.c）：
  */
 uint8_t Board_GetBoardId(void);
 void    Board_ReadUid(uint8_t out[12]);
@@ -28,7 +29,7 @@ void TnbLite_OnWriteByte(uint8_t b);
 uint8_t TnbLite_OnReadByte(void);
 void TnbLite_OnStop(void);
 
-/* 空闲时调用：约每 1s 累加 uptime、heartbeat++ */
+/* 空闲时约每 1s 调用：heartbeat++（无 UPTIME 寄存器） */
 void TnbLite_Tick1s(void);
 
 uint8_t TnbLite_Addr(void);

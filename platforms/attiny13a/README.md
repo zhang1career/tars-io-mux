@@ -1,20 +1,22 @@
 # platforms/attiny13a — 可复用 ATtiny13A 模板
 
-给资源极紧的 TNB **lite** 从机用（1KB Flash / 64B SRAM / 64B EEPROM）。
+TNB **PROFILE_LITE** 参考实现（ATtiny13A：1KB Flash / 64B SRAM / 64B EEPROM）。
+传输约束由协议常量决定（写 payload≤1、STOP+gap 读、无 Sr）；见 `docs/tars-node-bus.md` §2。
 
 ## 内容
 
 | 文件 | 职责 |
 |------|------|
-| `soft_i2c_slave.c/.h` | 软件 I²C 从机（无硬件 TWI/USI） |
-| `tnb_slave_lite.c/.h` | 精简寄存器引擎（身份 / 健康最小集 / MUX / 单条能力 / `MUX_LOSS` RO） |
+| `soft_i2c_slave.c/.h` | 软件 I²C 从机（无硬件 TWI/USI），PORTB |
+| `tnb_slave_lite.c/.h` | 精简寄存器：身份 / HEARTBEAT·LAST_ERR·I2C_OK / MUX / 单条 CAP |
 
-板级工程只需提供：
+板级工程（示例 `firmware/attiny13a/`）需提供：
 
-- `board_mux_set(ch)` / `board_id_get()` / `board_uid_read(out[12])`
-- 调用 `TnbLite_Init(addr)` + `SoftI2c_Init()`，主循环里 `TnbLite_Tick()`
+- `Board_MuxSet` / `Board_GetBoardId` / `Board_ReadUid`（可 stub）等（见 `tnb_slave_lite.h`）
+- `TnbLite_Init()` + `SoftI2c_Init(addr, …)`，主循环 `SoftI2c_Poll()` + 可选 `TnbLite_Tick1s()`
+- 引脚：`-include board_pins.h` 或 `-DSOFT_I2C_SDA_BIT` / `SOFT_I2C_SCL_BIT`（勿仅在 include 前 `#define`）
 
-本仓库示例板：`firmware/attiny13a/`（tars-io-mux PCB `.a`）。
+`MUX_LOSS` / UID / 0x2D–0x2F：**I²C 不实现**（保留读 0）；xfer 能力只看 `PROFILE_LITE`。
 
 ## 工具链（与 DAP-Link 无关）
 

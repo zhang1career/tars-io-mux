@@ -22,9 +22,11 @@ OBJCOPY := avr-objcopy
 OBJDUMP := avr-objdump
 SIZE    := avr-size
 
+# -include board_pins.h: SOFT_I2C_* / mux masks visible in every TU (incl. soft_i2c).
 CFLAGS := -mmcu=$(MCU) -DF_CPU=$(F_CPU) -Os -std=gnu11 -flto \
   -Wall -Wextra -ffunction-sections -fdata-sections \
-  -I. -I$(PLAT) -I$(TNB)
+  -I. -I$(PLAT) -I$(TNB) -include board_pins.h \
+  $(CFLAGS_EXTRA)
 LDFLAGS := -mmcu=$(MCU) -Wl,--gc-sections -flto
 
 .PHONY: all clean size flash eeprom-help
@@ -52,6 +54,7 @@ flash: $(BUILD)/$(TARGET).hex
 
 eeprom-help:
 	@echo "EEPROM: [0]=board_id  [1..12]=uid[12]  [13..28]=ron_mohm[8] LE i16 (mΩ)"
-	@echo "I2C RO: 0x70..0x7F = MUX_LOSS (same 16 bytes)"
+	@echo "Note: LITE image does not expose MUX_LOSS/UID over I2C (flash budget);"
+	@echo "      flash.sh still stores EEPROM for future / host-side cal."
 	@echo "示例：./scripts/flash.sh $(BUILD)/$(TARGET).hex --board-id 3"
-	@echo "      ./scripts/flash.sh $(BUILD)/$(TARGET).hex --ron-mohm 4120,4205,4188,4150,4220,4190,4175,4210"
+	@echo "      make CFLAGS_EXTRA='-DSOFT_I2C_SDA_BIT=3 -DSOFT_I2C_SCL_BIT=4'"

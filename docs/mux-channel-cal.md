@@ -1,7 +1,7 @@
 # tars-io-mux — 多路复用通道损耗标定（设计草案）
 
 本文档描述 **ADG1408（v0_1a / `mux8_hv`）** 通道损耗/导通电阻的标定方法、所需工具、数据格式与实现状态。  
-ATtiny13A 固件已支持 I²C **只读** 暴露 `MUX_LOSS`；台架自动标定与 master 修正仍待落地。
+ATtiny13A：`flash.sh --ron-mohm` 可写入 EEPROM `[13..28]`；**当前 LITE 镜像不在 I²C 暴露 `MUX_LOSS`**（Flash 预算，读为 0）。台架自动标定与 master 修正仍待落地。
 
 相关工程：
 
@@ -248,6 +248,7 @@ notes: "lead null 0.18 ohm subtracted"
 ### 6.2 协议 / 固件
 
 - [x] `tnb_protocol.h`：`TNB_REG_MUX_LOSS`、`TNB_EE_MUX_LOSS*` 常量
+- [ ] ATtiny LITE：I²C `MUX_LOSS` RO（EEPROM 镜像；需先挤 Flash）
 - [x] ATtiny13A：I²C **只读** 流式读 EEPROM 标定块
 - [x] `flash.sh`：`--ron-mohm` 写入 EEPROM
 - [ ] STM32F030 变体：同寄存器语义（本阶段不做）
@@ -278,4 +279,5 @@ notes: "lead null 0.18 ohm subtracted"
 | 日期 | 说明 |
 |------|------|
 | 2026-07-18 | 初稿：DC 主标定、工具清单、SA-8 边界、未来实现项 |
-| 2026-07-18 | ATtiny13A：`MUX_LOSS` RO + `flash.sh --ron-mohm` 落地 |
+| 2026-07-18 | ATtiny13A：`flash.sh --ron-mohm` EEPROM；I²C `MUX_LOSS` RO 暂未装入 LITE |
+| 2026-07-22 | 文档与 LITE 实现对齐：I²C 无 MUX_LOSS/UID |

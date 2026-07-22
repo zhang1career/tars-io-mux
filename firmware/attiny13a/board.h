@@ -2,20 +2,13 @@
 #define BOARD_H
 
 #include <stdint.h>
+#include "board_pins.h"
 
-/* tars-io-mux PCB .a — ATtiny13A + ADG1408
- *
- * 引脚（与 ISP 复用关系见 README）：
- *   PB0 = I2C_SDA (MOSI)
- *   PB1 = I2C_SCL (MISO)
- *   PB2 = MUX_A0  (SCK)
- *   PB3 = MUX_A1
- *   PB4 = MUX_A2
- *   PB5 = ~RESET（不作 GPIO；MUX_EN 硬件常使能）
- */
+/* tars-io-mux PCB .a — ATtiny13A + ADG1408. Pin map: board_pins.h */
 
 #define BOARD_MUX_CH_MAX  8U
-#define BOARD_FW_VER      ((uint16_t)0x0101U) /* 1.1：MUX_LOSS RO */
+/* 1.1: LITE mux/health/CAP; MUX_LOSS I²C RO not fitted (flash budget). */
+#define BOARD_FW_VER      ((uint16_t)0x0101U)
 
 void Board_Init(void);
 
