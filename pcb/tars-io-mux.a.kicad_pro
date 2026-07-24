@@ -60,7 +60,7 @@
           "hatch_smoothing_level": 0,
           "hatch_smoothing_value": 0.1,
           "hatch_thickness": 1.0,
-          "min_clearance": 0.4064,
+          "min_clearance": 0.3048,
           "min_island_area": 9.99999999996,
           "min_thickness": 0.254,
           "pad_connection": 1,
@@ -648,7 +648,7 @@
         "uuid": "d6d08b3b-298b-4588-b036-f82fe1b77657"
       }
     ],
-    "used_designators": "BT1",
+    "used_designators": "",
     "variants": []
   },
   "sheets": [

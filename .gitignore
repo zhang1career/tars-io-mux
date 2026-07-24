@@ -14,5 +14,7 @@ __pycache__/
 .idea/
 
 # benchgate
-models/captured/
+pcb/models/captured/
 
+# KiCAD
+pcb/.history/
